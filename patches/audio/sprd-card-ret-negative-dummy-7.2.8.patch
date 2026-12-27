@@ -1,0 +1,11 @@
+--- a/sprd/machine/sprd_card/sprd-asoc-card-utils.c
++++ b/sprd/machine/sprd_card/sprd-asoc-card-utils.c
+@@ -174,7 +174,7 @@
+ 		 * Off by default, because elsewhere a deferral really does mean "not yet". Only for the codec:
+ 		 * args_count is NULL exactly on the codec call, and giving the cpu dai a dummy is fatal.
+ 		 */
+-		if (ret == -EPROBE_DEFER && dummy_on_defer && !args_count) {
++		if (ret < 0 && dummy_on_defer && !args_count) {
+ 			pr_info("%s: '%s' keeps deferring, using a dummy codec\n",
+ 				__func__, np->name);
+ 			component->of_node = NULL;

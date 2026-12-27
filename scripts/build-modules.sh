@@ -47,6 +47,14 @@ if [ -z "$AUDIO" ]; then
 	if [ ! -d "$AUDIO" ]; then
 		git clone -q https://github.com/kai-wu-cortex/mu300-audio.git "$AUDIO" || die "拉不到 mu300-audio"
 		git -C "$AUDIO" checkout -q "$AUDIO_SHA" || die "mu300-audio 没有 commit $AUDIO_SHA"
+		# 7.2.8 mainline：codec 拿 dai name 返回 -517（非 EPROBE_DEFER），上游兜底条件不命中；
+		# 放宽为任何负返回都回退 dummy codec。只对 7.2.8 打，其余内核行不覆盖。
+		CARD_PATCH=$TOP/patches/audio/sprd-card-ret-negative-dummy-7.2.8.patch
+		if [ "$KREL" = "7.2.8" ]; then
+			[ -f "$CARD_PATCH" ] || die "缺 card 兜底补丁 $CARD_PATCH"
+			patch -p1 -d "$AUDIO/kernel/mainline/sprd_audio" --forward --silent <"$CARD_PATCH" \
+				|| die "card 兜底补丁打不上: $(basename "$CARD_PATCH")"
+		fi
 	fi
 fi
 

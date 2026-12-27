@@ -38,8 +38,8 @@ CFG=$TOP/config/$KREL.config
 got=$(sha256sum "$CFG" | cut -d' ' -f1)
 [ "$got" = "$CONFIG_SHA" ] || die "config/$KREL.config 的 sha256 是 $got，kits.lock 里写的是 $CONFIG_SHA"
 
-SERIES=${KREL%.*}
-SERIES=${SERIES%.*}
+MAJOR=${KREL%%.*}       # 大版本号，kernel.org v$MAJOR.x 用
+PSERIES=${KREL%.*}     # 补丁系列 major.minor（如 7.2 / 6.18），patches/$PSERIES/ 用
 WORK=$OUT_ROOT/work-$KREL
 mkdir -p "$WORK" "$OUT_ROOT"
 
@@ -48,7 +48,7 @@ if [ -z "$SRCDIR" ]; then
 	SRC=$WORK/linux-$KREL
 	if [ ! -d "$SRC" ]; then
 		tarball=$WORK/linux-$KREL.tar.xz
-		[ -f "$tarball" ] || curl -fL --retry 3 -o "$tarball" "https://cdn.kernel.org/pub/linux/kernel/v${SERIES%%.*}.x/linux-$KREL.tar.xz"
+		[ -f "$tarball" ] || curl -fL --retry 3 -o "$tarball" "https://cdn.kernel.org/pub/linux/kernel/v$MAJOR.x/linux-$KREL.tar.xz"
 		got=$(sha256sum "$tarball" | cut -d' ' -f1)
 		[ "$got" = "$SRC_SHA" ] || die "源码包 sha256 是 $got，kits.lock 里是 $SRC_SHA"
 		tar -xf "$tarball" -C "$WORK"
@@ -60,16 +60,27 @@ fi
 OWN_SRC=${OWN_SRC:-0}
 
 # 2) mu300-linux（补丁与 ext 头文件的来源）
+# MU300_REL 两种写法：dikeckaan 的 tag（老行）或 owner/repo@commit（新行，如 kanoqwq fork 固定提交）
 if [ -z "$MU300" ]; then
 	MU300=$WORK/mu300-linux
 	if [ ! -d "$MU300" ]; then
-		git clone -q --depth 1 --branch "$MU300_REL" https://github.com/dikeckaan/mu300-linux.git "$MU300" \
-			|| die "拉不到 mu300-linux $MU300_REL"
+		case "$MU300_REL" in
+			*/*@*) MU300_REPO=${MU300_REL%@*}; MU300_REF=${MU300_REL#*@} ;;
+			*)     MU300_REPO=dikeckaan/mu300-linux; MU300_REF=$MU300_REL ;;
+		esac
+		git clone -q --depth 1 "https://github.com/$MU300_REPO.git" "$MU300" \
+			|| die "拉不到 $MU300_REPO"
+		# tag/branch 直接 checkout；固定 commit 浅克隆取不到时再单独 fetch 该提交
+		git -C "$MU300" checkout -q "$MU300_REF" 2>/dev/null \
+			|| { git -C "$MU300" fetch -q --depth 1 origin "$MU300_REF" \
+				&& git -C "$MU300" checkout -q "$MU300_REF"; } \
+			|| die "$MU300_REPO 没有 $MU300_REF"
 	fi
 fi
 
 # 3) 打补丁（打不上就直接失败：静默跳过一个补丁，编出来的东西和发行版不一样）
-for p in "$MU300"/upstream/patches/$SERIES/*.patch; do
+# 根目录补丁全系列通用，patches/$PSERIES/ 是该系列专属；对齐上游 build.sh 两个位置都扫。
+for p in "$MU300"/upstream/patches/*.patch "$MU300"/upstream/patches/$PSERIES/*.patch; do
 	[ -f "$p" ] || continue
 	patch -p1 -d "$SRC" --forward --silent <"$p" || die "补丁打不上: $(basename "$p")"
 done
