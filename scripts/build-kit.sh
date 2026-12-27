@@ -78,14 +78,20 @@ if [ -z "$MU300" ]; then
 	fi
 fi
 
-# 3) 打补丁（打不上就直接失败：静默跳过一个补丁，编出来的东西和发行版不一样）
+# 3) 装 MU300 port 移植层：port/drivers 驱动源码 + port/include 板级头文件 + Makefile/Kconfig 挂钩。
+# 对齐上游 build.sh 顺序：先 install.py 把移植层装进树，再打 patches。不跑这步，被设备 config 选中的
+# port 驱动（如 bq256xx_charger）会因找不到 linux/power/ump9620-battery.h 这类板级头而 fatal error。
+python3 "$MU300"/upstream/port/install.py "$SRC" \
+	|| die "port/install.py 装不进内核树（锚点不匹配该内核版本？）: $SRC"
+
+# 4) 打补丁（打不上就直接失败：静默跳过一个补丁，编出来的东西和发行版不一样）
 # 根目录补丁全系列通用，patches/$PSERIES/ 是该系列专属；对齐上游 build.sh 两个位置都扫。
 for p in "$MU300"/upstream/patches/*.patch "$MU300"/upstream/patches/$PSERIES/*.patch; do
 	[ -f "$p" ] || continue
 	patch -p1 -d "$SRC" --forward --silent <"$p" || die "补丁打不上: $(basename "$p")"
 done
 
-# 4) 配置 + 预编译
+# 5) 配置 + 预编译
 cp "$CFG" "$SRC/.config"
 make -C "$SRC" ARCH=arm64 olddefconfig >/dev/null
 rel=$(make -s -C "$SRC" ARCH=arm64 kernelrelease | tail -n 1)
