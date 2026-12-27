@@ -93,6 +93,13 @@ done
 
 # 5) 配置 + 预编译
 cp "$CFG" "$SRC/.config"
+# 外置 sprd-dma 要 dmaengine 框架导出的 dma_async_device_register/unregister、
+# dma_async_tx_descriptor_init。7.2.8 设备 config 把 DMADEVICES 关了，整编树因此没编
+# drivers/dma/dmaengine.c，这三个符号缺失；补开 DMA 框架让整编树把框架编进 vmlinux。
+# 7.3.1 设备 config 本来就是 y，无需动。
+if ! grep -q '^CONFIG_DMADEVICES=y' "$SRC/.config"; then
+	"$SRC/scripts/config" --file "$SRC/.config" --enable DMADEVICES --enable DMA_ENGINE --enable DMA_OF
+fi
 make -C "$SRC" ARCH=arm64 olddefconfig >/dev/null
 rel=$(make -s -C "$SRC" ARCH=arm64 kernelrelease | tail -n 1)
 [ "$rel" = "$KREL" ] || die "构建树自报 $rel，和 $KREL 不符"
