@@ -93,7 +93,7 @@ rel=$(make -s -C "$SRC" ARCH=arm64 kernelrelease | tail -n 1)
 # 必须整编（vmlinux + modules）：只编 modules 的话 modpost 拿不到 vmlinux.o，
 # 所有 vmlinux 导出符号（register_pernet_subsys 之类）都会变成 undefined，整个 modpost 失败。
 make -C "$SRC" ARCH=arm64 -j"$JOBS" >"$WORK/build.log" 2>&1 \
-	|| { tail -n 40 "$WORK/build.log"; die "内核整编失败，日志 $WORK/build.log"; }
+	|| { echo "===== 整编关键报错行 ====="; grep -nE 'error:|Error [0-9]+|undefined|No such file|No rule to make|fatal|modpost' "$WORK/build.log" | tail -n 40; echo "===== 日志尾部 ====="; tail -n 40 "$WORK/build.log"; die "内核整编失败，日志 $WORK/build.log"; }
 [ -f "$SRC/vmlinux" ] || die "整编完了却没有 vmlinux"
 [ -f "$SRC/Module.symvers" ] || die "整编完了却没有 Module.symvers"
 
